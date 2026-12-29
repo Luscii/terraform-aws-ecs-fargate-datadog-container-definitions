@@ -27,6 +27,7 @@ module "datadog" {
     value_from_arn = var.datadog_api_key_arn
   }
 
+  agent_environment      = [] # the default is one entry without a name
   agent_cpu              = 256
   agent_memory_limit_mib = 512
 
@@ -93,14 +94,15 @@ resource "aws_iam_role_policy" "execution_datadog" {
 resource "aws_iam_role_policy" "task_datadog" {
   name   = "datadog"
   role   = aws_iam_role.task.id
-  policy = module.datadog.task_role_policy_json # the Agent reads ECS, the router reads S3
+  policy = module.datadog.task_role_policy_json # the router reads its rules in S3
 }
 ```
 
 `module.label` is a CloudPosse label (`cloudposse/label/null`), which is what the
 module expects. The task's CPU and memory must cover the Datadog containers too.
 
-It needs Terraform 1.3 and version 6 of the AWS provider, or later.
+It needs Terraform 1.5 and version 6 of the AWS provider, or later. The module itself says
+1.3, but that is too low.
 
 ## Inputs
 
@@ -109,13 +111,13 @@ It needs Terraform 1.3 and version 6 of the AWS provider, or later.
 | `service_name`, `service_version` (required) | The service and version that Datadog shows. |
 | `stage` | The environment that Datadog shows. By default the context's `stage`. |
 | `ecs_cluster_name` | The cluster's **name**, not its ARN. In practice required: without it, the plan fails. |
-| `api_key` | `value_from_arn` for an existing secret, or `value` to create one. In practice required: without it you only get a warning, and nothing arrives. |
+| `api_key` | `value_from_arn` for an existing secret, or `value` to create one. In practice required: without it, the plan fails or warns, and nothing arrives. |
 | `kms_key_id` | Required with `api_key.value`. |
 | `site` | `datadoghq.com` by default. Ours is `datadoghq.eu`. |
 | `context`, `attributes` | For the names of the secret and the S3 files. |
 | `agent_cpu`, `agent_memory_limit_mib` | Limits for the Agent. None by default. |
 | `agent_essential` | `false` by default, so the task survives when the Agent stops. |
-| `agent_environment` | More variables for the Agent, as `[{ name, value }]`. |
+| `agent_environment` | More variables for the Agent, as `[{ name, value }]`. Always set it, if only to `[]`: the default adds an entry without a name, which ECS may refuse. |
 | `agent_tags` | Tags for everything the Agent and the router send: `"team:x, type:api"`. |
 | `apm`, `dogstatsd` | Traces and metrics. On by default, through a socket. |
 | `log_collection` | Logs. **Off** by default. |
@@ -123,7 +125,7 @@ It needs Terraform 1.3 and version 6 of the AWS provider, or later.
 | `agent_image`, `log_router_image`, `cws_image`, each with a `…_tag` | Other images or versions. With `pull_cache_prefix`, they come through an ECR pull-through cache rule, which must exist. `latest` is refused. |
 | `cws` | Workload security. The application then also needs the `SYS_PTRACE` capability and `/cws-instrumentation-volume/cws-instrumentation` in front of its command: see Datadog's docs. |
 | `secrets`, `parameters` | More secrets and parameters for the Agent. |
-| `ecs_task_definition_arn` | Limits the task role's rights on tasks to this ARN, instead of the whole cluster. |
+| `ecs_task_definition_arn` | Leave it out. It should limit the rights on tasks, but AWS wants the ARN of a task there. See mistake 8. |
 | `runtime_platform` | Set it for Windows: logs and workload security only work on Linux. |
 | `agent_health_check`, `agent_cluster_name`, `agent_docker_labels`, `agent_linux_parameters`, `agent_readonly_root_filesystem`, `container_mount_path_prefix`, `enable_cloud_network_monitoring` | Details of the Agent. |
 
@@ -175,7 +177,7 @@ fit here:
    the logs go to Datadog's US site, where the key isn't valid.
 2. **The API key as `value`.** It ends up in Terraform's state. Prefer `value_from_arn`.
 3. **One of the two policies is missing.** Without the first, the task doesn't start.
-   Without the second, the Agent can't read ECS, and the router can't read its rules.
+   Without the second, the router can't read its rules in S3.
 4. **`agent_readonly_root_filesystem = true` without extra volumes.**
    `task_definition_volumes` doesn't list `agent-config`, `agent-tmp` and `agent-run`, but
    the Agent does mount them. Add those three to the task definition yourself.
@@ -186,3 +188,6 @@ fit here:
    application. Leave that entry out if the service must start without Datadog.
 7. **Datadog switched off with `count`, but its outputs still used.** Without the log
    configuration the container logs nowhere: fall back to `awslogs`.
+8. **The Agent must read tasks through the ECS API.** `task_role_policy_json` doesn't
+   allow that: its rights on tasks are for the cluster's ARN with `/*`, which matches no
+   task. Add your own statement for `arn:aws:ecs:<region>:<account>:task/<cluster>/*`.
