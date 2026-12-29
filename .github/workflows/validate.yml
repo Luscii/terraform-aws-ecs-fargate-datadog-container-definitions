@@ -46,3 +46,11 @@ jobs:
           output_format: cli
           output_file_path: console
           config_file: .checkov-config.yml
+
+      # The format check may fail above, so that the other checks still run. Here
+      # it does stop the job.
+      - name: Fail on format errors
+        if: steps.tf-fmt.outcome != 'success'
+        run: |
+          echo "terraform fmt: ${{ steps.tf-fmt.outcome }}"
+          exit 1

@@ -2,15 +2,55 @@ name: Release
 on:
   release:
     types:
-      - published
-
-concurrency:
-  group: ci-release
-  cancel-in-progress: true
+      # A full release was published, or a pre-release became one. Not
+      # `published`: that misses the second, and also fires for a pre-release.
+      - released
 
 jobs:
+  # A failing check stops here, so the version doesn't get published.
+  validate:
+    uses: ./.github/workflows/validate.yml
+    # What validate.yml asks for. A caller has to grant at least that.
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    secrets:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   promote_release:
+    needs: validate
+    # Promotions queue rather than cancel: a cancelled one leaves the tags it
+    # should have moved behind. GitHub keeps only the newest *pending* one per
+    # group, so a third release published while one runs and one waits still
+    # replaces the waiting one. Re-run that one: it only moves what it should.
+    # Not for the whole workflow, because every version must be published.
+    concurrency:
+      group: ci-release
+      cancel-in-progress: false
     uses: ./.github/workflows/promote-release.yml
+    permissions:
+      contents: write # to push the moving major/minor/latest tags
     with:
-      type: latest
-      ref: ${{ github.event.release.tag_name }}
+      tag: ${{ github.event.release.tag_name }}
+      # The commit the tag pointed at when the release was published.
+      sha: ${{ github.sha }}
+
+  # A published version can never be changed or removed, so only validated code
+  # gets there. Running this again is safe: the action stops when this is no
+  # longer the release, and the registry accepts the same content once more.
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # to check out the code
+      id-token: write # to log in to the registry
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # The version is the release's tag.
+      - name: Publish to the Terraform registry
+        uses: OmronHealthCare-OHI/terraform-credentials-registry/publish@1
