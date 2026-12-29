@@ -2,6 +2,18 @@
 
 Module providing Datadog container definitions for ECS Fargate tasks.
 
+From 0.1.20 on, every release is published to our private Terraform registry:
+
+```hcl
+source  = "registry.connectstudios.com/luscii/ecs-fargate-datadog-container-definitions/aws"
+version = "~> 0.1.20"
+```
+
+`terraform init` then needs a login to the registry:
+[on your own machine or in GitHub Actions](https://github.com/OmronHealthCare-OHI/terraform-credentials-registry#readme).
+A published version can't be changed or removed, so to correct one, release a new
+one. Without a login, use the module from GitHub, as in the examples here.
+
 ## Examples
 
 ### Minimal Setup
@@ -701,20 +713,20 @@ The module's `task_role_policy_json` output includes:
 ### Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6 |
 
 ### Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.28.0 |
+| ---- | ------- |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.75.0 |
 
 ### Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_label"></a> [label](#module\_label) | cloudposse/label/null | 0.25.0 |
 | <a name="module_path"></a> [path](#module\_path) | cloudposse/label/null | 0.25.0 |
 | <a name="module_service_secrets"></a> [service\_secrets](#module\_service\_secrets) | github.com/Luscii/terraform-aws-service-secrets | 1.2.2 |
@@ -722,7 +734,7 @@ The module's `task_role_policy_json` output includes:
 ### Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [aws_s3_object.filters_config](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_s3_object.parsers_config](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_object) | resource |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
@@ -740,7 +752,7 @@ The module's `task_role_policy_json` output includes:
 ### Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_agent_cluster_name"></a> [agent\_cluster\_name](#input\_agent\_cluster\_name) | Override for the Datadog cluster name tag. When not set, the cluster name is automatically detected from ECS metadata API. Only set this if you want to use a different name in Datadog than the actual ECS cluster name. | `string` | `null` | no |
 | <a name="input_agent_cpu"></a> [agent\_cpu](#input\_agent\_cpu) | Datadog Agent container CPU units | `number` | `null` | no |
 | <a name="input_agent_docker_labels"></a> [agent\_docker\_labels](#input\_agent\_docker\_labels) | Datadog Agent container docker labels | `map(string)` | `{}` | no |
@@ -784,7 +796,7 @@ The module's `task_role_policy_json` output includes:
 ### Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_container_depends_on"></a> [container\_depends\_on](#output\_container\_depends\_on) | List of container dependencies to add to application containers. Ensures Datadog agent (and log router/CWS if enabled) are ready before application starts. |
 | <a name="output_container_docker_labels"></a> [container\_docker\_labels](#output\_container\_docker\_labels) | Map of Docker labels to add to application containers for Unified Service Tagging. Includes env, service, and version labels. |
 | <a name="output_container_environment_variables"></a> [container\_environment\_variables](#output\_container\_environment\_variables) | List of environment variables to add to application containers for Datadog integration. Includes DD\_TRACE\_AGENT\_URL, DD\_DOGSTATSD\_URL (if socket-based), and Unified Service Tagging variables. |
